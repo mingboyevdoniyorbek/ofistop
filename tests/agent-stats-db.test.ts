@@ -9,9 +9,12 @@ vi.mock("../src/db/client", async () => ({ db: () => state.db, queryClient: () =
 import { bootstrap } from "../src/db/bootstrap";
 import { GET as stats } from "../src/app/api/agent/stats/route";
 import { GET as dataset } from "../src/app/api/agent/dataset/route";
+import { GET as pending } from "../src/app/api/agent/pending/route";
+import { POST as moderateRoute } from "../src/app/api/agent/moderate/route";
 import { agentSigningPayload } from "../src/lib/agent-auth";
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+const signedPost = (url: string, body: string, signBody = body) => { const ts = String(Date.now()); return new Request(url, { method: "POST", body, headers: { "x-agent-ts": ts, "x-agent-sig": sign(null, Buffer.from(agentSigningPayload(ts, "POST", url, signBody)), privateKey).toString("base64") } }); };
 const signed = (url: string) => { const ts = String(Date.now()); return new Request(url, { headers: { "x-agent-ts": ts, "x-agent-sig": sign(null, Buffer.from(agentSigningPayload(ts, "GET", url)), privateKey).toString("base64") } }); };
 
 beforeAll(async () => {
@@ -46,4 +49,24 @@ test("anonim dataset CSV", async () => {
   expect(csv).toContain("office");
   expect(csv).not.toContain("998901110000");
   expect(csv).not.toContain("Yorug ofis");
+});
+
+test("tekshiruvdagi e'lon ro'yxati va Telegram'dan tasdiqlash/rad etish", async () => {
+  const [u] = await state.db.select().from(schema.users).limit(1);
+  const { rows: [l] } = await state.client.query(`INSERT INTO listings (slug, owner_id, poster_type, category, title, description, region_id, address, area_m2, price_amount_minor, currency, moderation_status, contact_phone)
+    VALUES ('yangi-ofis', $1, 'owner', 'office', 'Yangi ofis', 'Metro yonidagi keng va yorug ofis xonasi', (SELECT id FROM regions LIMIT 1), 'Toshkent 1', 40, 40000, 'USD', 'pending', '+998901110000') RETURNING id`, [u.id]);
+  const r = await pending(signed("http://x/api/agent/pending"));
+  const j = await r.json();
+  expect(j.items.map((x: any) => x.title)).toContain("Yangi ofis");
+  expect(JSON.stringify(j)).not.toContain("998901110000");
+  const url = "http://x/api/agent/moderate";
+  const rej = JSON.stringify({ id: l.id, action: "reject", reason: "Rasm yo'q" });
+  expect((await moderateRoute(signedPost(url, rej, JSON.stringify({ id: l.id, action: "approve" })))).status).toBe(401); // tana almashtirilgan
+  expect((await moderateRoute(signedPost(url, JSON.stringify({ id: l.id, action: "reject" })))).status).toBe(422);
+  const ok = await moderateRoute(signedPost(url, rej));
+  expect(ok.status).toBe(200);
+  const { rows: [after] } = await state.client.query(`SELECT moderation_status, rejection_reason FROM listings WHERE id = $1`, [l.id]);
+  expect(after).toMatchObject({ moderation_status: "rejected", rejection_reason: "Rasm yo'q" });
+  const { rows: n } = await state.client.query(`SELECT title FROM notifications WHERE user_id = $1`, [u.id]);
+  expect(n.map((x: any) => x.title)).toContain("E'loningiz rad etildi");
 });
