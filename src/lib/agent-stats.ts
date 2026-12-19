@@ -83,3 +83,20 @@ export function toCsv(rows: Record<string, unknown>[]) {
   const cell = (v: unknown) => { const s = v == null ? "" : v instanceof Date ? v.toISOString().slice(0, 10) : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   return [cols.join(","), ...rows.map((r) => cols.map((c) => cell(r[c])).join(","))].join("\n") + "\n";
 }
+
+/** Tekshiruvni kutayotgan e'lonlar (moderatsiya uchun): aloqa ma'lumotlarisiz, rasmlar bilan. */
+export async function agentPending() {
+  const { rows } = await queryClient().query(`SELECT l.id, l.slug, l.title, left(l.description, 700) AS description, l.category, l.deal_type, l.poster_type,
+      coalesce(di.name_uz, r.name_uz) AS place, l.area_m2, l.floor, l.rooms_count, l.furnished, l.price_amount_minor, l.currency, l.price_period, l.price_basis, l.price_negotiable,
+      l.updated_at, l.created_at, l.published_at IS NOT NULL AS was_published,
+      (SELECT array_agg(coalesce(i.medium_key, i.storage_key) ORDER BY i.is_primary DESC, i.position) FROM listing_images i WHERE i.listing_id = l.id AND NOT i.is_placeholder) AS imgs
+    FROM listings l JOIN regions r ON r.id = l.region_id LEFT JOIN districts di ON di.id = l.district_id
+    WHERE l.moderation_status = 'pending' AND NOT l.is_suspended ORDER BY l.updated_at ASC LIMIT 30`);
+  return (rows as Record<string, unknown>[]).map((l) => ({
+    id: l.id, title: l.title, description: l.description, place: l.place, category: l.category, deal: l.deal_type, poster: l.poster_type,
+    areaM2: l.area_m2 == null ? null : Number(l.area_m2), floor: l.floor, rooms: l.rooms_count, furnished: l.furnished,
+    price: major(l.price_amount_minor, String(l.currency)), currency: l.currency, period: l.price_period, basis: l.price_basis, negotiable: l.price_negotiable,
+    updatedAt: new Date(l.updated_at as string).toISOString(), createdAt: l.created_at, resubmitted: l.was_published,
+    images: ((l.imgs as string[] | null) ?? []).slice(0, 4).map((k) => mediaUrl(k)), imageCount: ((l.imgs as string[] | null) ?? []).length,
+  }));
+}
