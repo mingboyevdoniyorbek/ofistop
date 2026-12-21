@@ -70,11 +70,13 @@ export async function visitStats() {
       (SELECT coalesce(sum(n),0) FROM site_pageviews WHERE day > ${TODAY} - 30)::int AS views`);
   const { rows: sections } = await q.query(`SELECT section AS key, sum(n)::int AS n FROM site_pageviews WHERE day > ${TODAY} - 30 GROUP BY section ORDER BY n DESC`);
   const { rows: sources } = await q.query(`SELECT source AS key, count(*)::int AS n FROM site_visitors WHERE day > ${TODAY} - 30 GROUP BY source ORDER BY n DESC`);
+  // Haftalik hisobot uchun: manbalar kunlar bo'yicha (OLX yoki Instagram shu hafta nechta odam olib keldi)
+  const { rows: sourceDays } = await q.query(`SELECT day::text AS day, source AS key, count(*)::int AS n FROM site_visitors WHERE day > ${TODAY} - 30 GROUP BY day, source ORDER BY day, n DESC`);
   const { rows: devices } = await q.query(`SELECT device AS key, count(*)::int AS n FROM site_visitors WHERE day > ${TODAY} - 30 GROUP BY device ORDER BY n DESC`);
   type KV = { key: string; n: number };
   return {
     days: (days as { day: Date | string; visitors: number; views: number }[]).map((d) => ({ day: new Date(d.day).toISOString().slice(0, 10), visitors: d.visitors, views: d.views })),
     totals: t as { today: number; yesterday: number; week: number; month: number; returning: number; views: number },
-    sections: sections as KV[], sources: sources as KV[], devices: devices as KV[],
+    sections: sections as KV[], sources: sources as KV[], sourceDays: sourceDays as (KV & { day: string })[], devices: devices as KV[],
   };
 }

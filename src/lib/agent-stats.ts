@@ -48,7 +48,7 @@ export async function agentStats() {
       savedSearches: k.saved_searches, serviceRequestsNew: k.service_new, topActive: k.top_active, openReports: k.reports,
       centerApplications: k.apps, furniturePending: k.furniture_pending,
     },
-    visits: { ...v.totals, sources: v.sources, devices: v.devices, sections: v.sections },
+    visits: { ...v.totals, sources: v.sources, sourceDays: v.sourceDays, devices: v.devices, sections: v.sections },
     days: v.days.map((d, i) => ({ ...d, listingViews: dash.days[i]?.views ?? 0, created: dash.days[i]?.created ?? 0,
       calls: (contacts[i] as { calls?: number } | undefined)?.calls ?? 0, telegram: (contacts[i] as { telegram?: number } | undefined)?.telegram ?? 0 })),
     districts, categories,
