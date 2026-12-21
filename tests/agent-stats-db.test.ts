@@ -41,6 +41,16 @@ test("imzosiz 401, imzo bilan statistika (shaxsiy ma'lumotsiz)", async () => {
   expect(JSON.stringify(j)).not.toContain("998901110000");
 });
 
+test("tashrif manbalari kunlar bo'yicha (haftalik hisobot uchun)", async () => {
+  await state.client.query(`INSERT INTO site_visitors (day, visitor, source, device) VALUES
+    ((now() AT TIME ZONE 'Asia/Tashkent')::date, 'a1', 'olx', 'mobile'), ((now() AT TIME ZONE 'Asia/Tashkent')::date, 'a2', 'olx', 'mobile'),
+    ((now() AT TIME ZONE 'Asia/Tashkent')::date - 3, 'a1', 'instagram', 'mobile'), ((now() AT TIME ZONE 'Asia/Tashkent')::date - 40, 'a3', 'olx', 'mobile')`);
+  const j = await (await stats(signed("http://x/api/agent/stats"))).json();
+  const days = j.days.map((d: any) => d.day);
+  expect(j.visits.sourceDays).toEqual([{ day: days[26], key: "instagram", n: 1 }, { day: days[29], key: "olx", n: 2 }]);
+  expect(JSON.stringify(j.visits)).not.toContain("a1");
+});
+
 test("anonim dataset CSV", async () => {
   const r = await dataset(signed("http://x/api/agent/dataset"));
   expect(r.status).toBe(200);
